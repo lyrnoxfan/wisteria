@@ -89,7 +89,16 @@ export default {
       return new Response("Method Not Allowed", { status: 405, headers: { allow: "GET, HEAD" } });
     }
     const url = new URL(req.url);
-    let path = decodeURIComponent(url.pathname);
+    let path;
+    try {
+      path = decodeURIComponent(url.pathname);
+    } catch (e) {
+      // 非法的百分号转义（如 /%zz、/%）会让 decodeURIComponent 抛 URIError，
+      // 这里兜底返回 400，避免整条请求变成未捕获异常（500）。
+      const headers = new Headers({ "content-type": "text/plain; charset=utf-8" });
+      for (const k in SECURITY) headers.set(k, SECURITY[k]);
+      return new Response("Bad Request", { status: 400, headers });
+    }
     if (!SAFE_PATH.test(path) || path.includes("..")) path = "/404.html";
     if (path.endsWith("/")) path += "index.html";
     if (!extOf(path)) path += "/index.html";
