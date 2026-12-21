@@ -194,7 +194,7 @@ function ensureBandSprite(pal) {
   g.restore();
 }
 
-export function drawSky(ctx, pal, t, dt) {
+export function drawSky(ctx, pal, t, dt, wind = null) {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.globalAlpha = 1;
   ctx.drawImage(bg, 0, 0);
@@ -214,7 +214,8 @@ export function drawSky(ctx, pal, t, dt) {
   const ba = pal.hazeA * (0.55 + pal.mist * 0.6);
   if (ba > 0.01) {
     for (const b of bands) {
-      b.x += b.v * dt;
+      const push = wind ? wind.delayAt(b.x, t, 0.5) : 0;
+      b.x += (b.v + push * 10) * dt;
       if (b.v > 0 && b.x > S.W + b.w * 0.2) b.x = -b.w * 1.1;
       if (b.v < 0 && b.x < -b.w * 1.2) b.x = S.W + b.w * 0.1;
       ctx.setTransform(d, 0, 0, d, parX(0.2) * d, parY(0.2) * d);
@@ -226,14 +227,15 @@ export function drawSky(ctx, pal, t, dt) {
 }
 
 // 晨雾：贴地的一层，画在最前
-export function drawMist(ctx, pal) {
+export function drawMist(ctx, pal, wind = null) {
   if (pal.mist < 0.05 || !bandSprite) return;
   const d = S.dpr;
   ctx.setTransform(d, 0, 0, d, parX(1) * d, 0);
   ctx.globalAlpha = pal.mist * 0.55;
   const h = S.k * 60;
-  ctx.drawImage(bandSprite, -S.W * 0.2, S.groundY - h * 0.55, S.W * 1.4, h);
+  const drift = wind ? wind.delayAt(S.W * 0.5, S.t, 0.7) * S.k * 16 : 0;
+  ctx.drawImage(bandSprite, -S.W * 0.2 + drift, S.groundY - h * 0.55, S.W * 1.4, h);
   ctx.globalAlpha = pal.mist * 0.3;
-  ctx.drawImage(bandSprite, -S.W * 0.4 + Math.sin(S.t * 0.03) * S.W * 0.1, S.groundY - h * 1.4, S.W * 1.8, h * 1.2);
+  ctx.drawImage(bandSprite, -S.W * 0.4 + Math.sin(S.t * 0.03) * S.W * 0.1 + drift * 0.65, S.groundY - h * 1.4, S.W * 1.8, h * 1.2);
   ctx.globalAlpha = 1;
 }

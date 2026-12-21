@@ -113,13 +113,13 @@ export function drawWalkers(ctx, pal) {
   for (const w of walkers) {
     const ox = parX(0.62);
     const moving = w.v / w.vMax;
-    const bob = Math.abs(Math.sin(w.step * Math.PI)) * w.h * 0.008 * moving;
+    const bob = Math.abs(Math.sin(w.step * Math.PI)) * w.h * 0.008 * moving + Math.sin(w.step * Math.PI * 2) * w.h * 0.002;
     // 影子
     ctx.setTransform(d, 0, 0, d, 0, 0);
     ctx.globalAlpha = 0.1 + pal.shadow * 0.12;
     ctx.fillStyle = 'rgb(40,34,30)';
     ctx.beginPath();
-    ctx.ellipse(w.x + ox, w.y - 1, w.h * 0.13, w.h * 0.022, 0, 0, Math.PI * 2);
+    ctx.ellipse(w.x + ox, w.y - 1, w.h * (0.13 + moving * 0.02), w.h * 0.022, 0, 0, Math.PI * 2);
     ctx.fill();
     for (const [c, a] of [[cWalk, 1 - w.look], [cLook, w.look]]) {
       if (a < 0.02) continue;

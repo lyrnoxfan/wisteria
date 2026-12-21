@@ -222,7 +222,7 @@ function render() {
   const ctx = S.ctx;
   const pal = S.pal;
   renderSky(pal);
-  drawSky(ctx, pal, S.t, S.dt);
+  drawSky(ctx, pal, S.t, S.dt, wind);
   if (!ready) return;
   drawFarBirds(ctx, pal);
   drawRacemes(ctx, 0, pal);
@@ -237,7 +237,7 @@ function render() {
   drawRacemeGlow(ctx, pal);
   drawAirPetals(ctx, pal);
   drawNearBirds(ctx);
-  drawMist(ctx, pal);
+  drawMist(ctx, pal, wind);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
 }
 

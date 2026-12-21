@@ -166,7 +166,8 @@ function updateMejiro(m, dt, wind, pointers) {
     if (u >= 1) m.hop = null;
   }
   m.x = tmp.x + ox;
-  m.y = tmp.y + oy;
+  m.fp += dt * (1.2 + wind.level * 2.5);
+  m.y = tmp.y + oy + Math.sin(m.fp + m.perch * 0.7) * 0.45 * S.k;
   m.flap = 0;
   // 头：时不时转一下
   m.headT -= dt;
@@ -256,6 +257,7 @@ function updateSparrow(b, dt, pointers) {
     return true;
   }
   b.stay -= dt;
+  b.fp += dt * 1.4;
   b.actT -= dt;
   if (b.act === 'hop') {
     b.hopT += dt;
@@ -315,7 +317,7 @@ export function updateBirds(dt, wind, pointers) {
       const prog = f.dir > 0 ? f.x / S.W : 1 - f.x / S.W;
       const dive = f.dive > 0 ? Math.exp(-(((prog - f.dive) / 0.12) ** 2)) * 90 * S.k : 0;
       f.prevY = f.y;
-      f.y = f.y0 + Math.sin(f.t * f.w * TAU * 0.5 + f.ph) * f.amp + dive;
+      f.y = f.y0 + Math.sin(f.t * f.w * TAU * 0.5 + f.ph) * f.amp + dive + wind.delayAt(f.x, S.t, 0.25) * 10 * S.k;
       f.ft -= dt;
       if (f.ft <= 0) {
         f.flapping = !f.flapping;
@@ -389,7 +391,7 @@ function wing(ctx, x, y, f, col, kind) {
 }
 
 function drawMejiroPerched(ctx, m) {
-  place(ctx, m.x, m.y, m.s, m.face);
+  place(ctx, m.x, m.y + Math.sin(m.fp + m.perch) * 0.45 * S.k, m.s, m.face);
   const by = -0.42 + m.crouch * 0.06;
   ctx.fillStyle = '#6a7826';
   ctx.beginPath();
@@ -534,7 +536,7 @@ function drawSparrow(ctx, b) {
     ctx.setTransform(d, 0, 0, d, 0, 0);
     ctx.fillStyle = 'rgba(40,32,26,0.12)';
     ell(ctx, b.x, b.y + 1, b.s * 0.32 * (1 - b.hopH / (12 * S.k)), b.s * 0.07, 0);
-    place(ctx, b.x, b.y - b.hopH, b.s, b.face);
+     place(ctx, b.x, b.y - b.hopH + Math.sin(b.fp) * 0.18 * S.k, b.s, b.face);
     ctx.fillStyle = '#4d3a2b';
     ctx.beginPath();
     ctx.moveTo(-0.2, -0.3); ctx.lineTo(-0.6, -0.44); ctx.lineTo(-0.58, -0.35); ctx.lineTo(-0.18, -0.22);

@@ -11,6 +11,8 @@ export class Wind {
     this.baseTarget = 0.07;
     this.next = R(5, 10);
     this.level = 0.07; // 树附近的风力（无符号）
+    this.prevLevel = this.level;
+    this.front = 0;
     this.calm = 1;
   }
 
@@ -38,7 +40,9 @@ export class Wind {
     const span = W * 1.3;
     this.gusts = this.gusts.filter((g) => t - g.t0 < g.dur + g.fall + span / g.c + 1);
     this.t = t;
-    this.level = Math.min(1.2, Math.abs(this.at(W * 0.5, t)));
+    this.prevLevel = this.level;
+    this.level = damp(this.level, Math.min(1.2, Math.abs(this.at(W * 0.5, t))), 7, dt);
+    this.front = this.frontAt(W * 0.5, t);
   }
 
   gustEnv(g, x, t) {
@@ -58,5 +62,17 @@ export class Wind {
       if (e > 0) v += g.s * g.dir * e * (0.78 + 0.22 * noise1(t * 1.15 + x * 0.008 + g.seed));
     }
     return v;
+  }
+
+  // 只返回阵风在该位置的包络，用来让树影、雾和花瓣共享同一阵风节奏。
+  frontAt(x, t = this.t) {
+    let v = 0;
+    for (const g of this.gusts) v += g.dir * this.gustEnv(g, x, t) * g.s;
+    return v;
+  }
+
+  // 风从一侧扫过时的归一化余波，位置越靠下风口，响应越晚。
+  delayAt(x, t = this.t, delay = 0) {
+    return this.at(x, t - Math.max(0, delay));
   }
 }

@@ -81,6 +81,8 @@ export function spawnPetal(x, y, vx = 0, vy = 0, near = 1) {
     vf: R(2.2, 5.5) * (random() < 0.5 ? -1 : 1),
     sway: R(0.6, 1.4),
     ph: R(0, TAU),
+    afterWind: 0,
+    depth: 0.55 + near * 0.45,
     sp: Math.floor(random() * sprites.length),
     land: S.groundY + R(-5, 18) * S.k,
     term: R(42, 66) * S.k,
@@ -116,13 +118,18 @@ export function updatePetals(dt, wind, active) {
   for (let i = air.length - 1; i >= 0; i--) {
     const p = air[i];
     p.vy += (p.term - p.vy) * Math.min(1, dt * 1.6);
-    const wx = wind.at(p.x, t) * 170 * S.k;
+    const localWind = wind.delayAt(p.x, t, 0.35 + (1 - p.depth) * 0.2);
+    const windDrop = Math.max(0, wind.prevLevel - wind.level);
+    p.afterWind = Math.min(1.5, p.afterWind + windDrop * dt * 2.4);
+    const wx = (localWind * 170 + p.afterWind * 24) * S.k;
     p.vx += (wx - p.vx) * Math.min(1, dt * 1.1);
+    p.vy += Math.sin(t * 1.5 + p.ph) * p.afterWind * 4 * S.k * dt;
     p.ph += dt * p.sway * 2.5;
     p.x += (p.vx + Math.sin(p.ph) * 20 * S.k * p.sway) * dt;
     p.y += (p.vy + Math.cos(p.ph * 2) * 7 * S.k) * dt;
-    p.rot += p.vr * dt * (1 + wind.level);
-    p.flip += p.vf * dt;
+    p.rot += p.vr * dt * (1 + wind.level + p.afterWind * 0.6);
+    p.flip += p.vf * dt * (1 + p.afterWind * 0.45);
+    p.afterWind *= Math.exp(-0.7 * dt);
     if (p.y >= p.land) {
       air.splice(i, 1);
       const fx = Math.cos(p.flip);

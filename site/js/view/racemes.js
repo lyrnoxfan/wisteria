@@ -97,9 +97,10 @@ export function layoutRacemes(seed) {
       appear: 0,
       grow: 0,
       fade: 0,
-      touch: 0,
-      cool: 0,
-      lit: 0,
+       touch: 0,
+       cool: 0,
+       lit: 0,
+       phase: r.range(0, Math.PI * 2),
     };
     treePoint(p.fx, p.fy, tmp, DEPTH[layer]);
     for (let i = 0; i <= N; i++) {
@@ -165,9 +166,12 @@ export function updateRacemes(dt, wind, pointers) {
         r.px[i] = x;
         r.py[i] = y;
         const f = i / N;
-        const w = wind.at(x, t) * (0.45 + 0.55 * f);
+        const delay = 0.08 + f * 0.42;
+        const canopy = Math.sin(t * 0.72 + r.fx * 5.2 + r.phase) * wind.level * (0.04 + 0.12 * f);
+        const w = wind.delayAt(x, t, delay) * (0.42 + 0.68 * f) + canopy;
         const turb = noise1(t * 0.85 + r.seed + i * 0.11) * (0.035 + wind.level * 0.09);
-        r.x[i] = x + vx + (w + turb) * g * 0.4 * dt2;
+        const lag = 0.72 + f * 0.28;
+        r.x[i] = x + vx * lag + (w + turb) * g * (0.34 + f * 0.18) * dt2;
         r.y[i] = y + vy + g * dt2;
       }
       // 手指 / 鼠标拨开
