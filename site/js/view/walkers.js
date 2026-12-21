@@ -113,7 +113,10 @@ export function drawWalkers(ctx, pal) {
   for (const w of walkers) {
     const ox = parX(0.62);
     const moving = w.v / w.vMax;
-    const bob = Math.abs(Math.sin(w.step * Math.PI)) * w.h * 0.008 * moving + Math.sin(w.step * Math.PI * 2) * w.h * 0.002;
+    const phase = w.step * Math.PI * 2;
+    const stride = Math.sin(phase) * clamp(moving, 0, 1);
+    const lift = Math.max(0, Math.sin(phase)) * moving;
+    const bob = Math.abs(Math.sin(w.step * Math.PI)) * w.h * 0.008 * moving + Math.sin(phase) * w.h * 0.002;
     // 影子
     ctx.setTransform(d, 0, 0, d, 0, 0);
     ctx.globalAlpha = 0.1 + pal.shadow * 0.12;
@@ -121,16 +124,48 @@ export function drawWalkers(ctx, pal) {
     ctx.beginPath();
     ctx.ellipse(w.x + ox, w.y - 1, w.h * (0.13 + moving * 0.02), w.h * 0.022, 0, 0, Math.PI * 2);
     ctx.fill();
-    for (const [c, a] of [[cWalk, 1 - w.look], [cLook, w.look]]) {
+    for (const [c, a, walking] of [[cWalk, 1 - w.look, true], [cLook, w.look, false]]) {
       if (a < 0.02) continue;
       const img = c.tint;
       const hh = w.h;
       const ww = (hh * img.width) / img.height;
       ctx.globalAlpha = a;
-      // 素材朝右；向左走时水平翻转
-      ctx.setTransform(d * w.dir, 0, 0, d, (w.x + ox) * d, 0);
-      ctx.drawImage(img, -ww / 2, w.y - hh - bob, ww, hh);
+      if (walking && moving > 0.04) drawWalkingPose(ctx, img, w, ox, bob, stride, lift, d);
+      else {
+        // 停驻姿势保持整体稳定，仅保留极轻的呼吸重心。
+        ctx.setTransform(d * w.dir, 0, 0, d, (w.x + ox) * d, 0);
+        ctx.drawImage(img, -ww / 2, w.y - hh - bob, ww, hh);
+      }
     }
   }
   ctx.globalAlpha = 1;
+}
+
+// 将行人素材在髋部切成上下两段：上身负责重心，下半身负责交替迈步。
+// 原素材只有一个步态，因此用轻微镜像、偏转和抬脚来生成连续步伐，避免整张贴图平移。
+function drawWalkingPose(ctx, img, w, ox, bob, stride, lift, d) {
+  const hh = w.h;
+  const ww = (hh * img.width) / img.height;
+  const split = 0.58;
+  const sourceHip = img.height * split;
+  const hipY = w.y - hh - bob + hh * split;
+  const upperTilt = -stride * 0.012;
+  const lowerTilt = stride * 0.045;
+  const lowerX = stride * w.h * 0.014;
+  const lowerH = hh * (1 - split);
+
+  ctx.save();
+  ctx.translate((w.x + ox) * d, hipY * d);
+  ctx.rotate(upperTilt);
+  ctx.scale(d * w.dir, d);
+  ctx.drawImage(img, 0, 0, img.width, sourceHip, -ww / 2, -hh * split, ww, hh * split);
+  ctx.restore();
+
+  ctx.save();
+  ctx.translate((w.x + ox + lowerX) * d, (hipY + lift * w.h * 0.012) * d);
+  ctx.rotate(lowerTilt);
+  // 交替镜像下半身，让左右腿轮流成为前腿；上身不翻转，保持人物朝向。
+  ctx.scale(d * w.dir * (stride < 0 ? -1 : 1), d);
+  ctx.drawImage(img, 0, sourceHip, img.width, img.height - sourceHip, -ww / 2, 0, ww, lowerH);
+  ctx.restore();
 }
