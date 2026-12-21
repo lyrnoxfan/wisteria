@@ -1,5 +1,5 @@
 # 藤 — Cloudflare Workers 静态资源部署（无需自写 Worker 代码）
-name = "wisteria"
+name = "home"
 compatibility_date = "2026-10-01"
 
 [assets]

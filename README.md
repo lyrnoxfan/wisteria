@@ -27,6 +27,7 @@
 - **时间驱动环境**：本地时间驱动天空、月相、星星、霞带、薄雾、树影与夜间地灯。
 - **实时音频**：Web Audio 合成双声道风声、叶声、脚步、振翅、拨花沙沙，以及树莺、梅鸟、麻雀、燕子、乌鸦、猫头鹰与远寺钟；首次触摸后解锁。
 - **可访问与可调试**：`prefers-reduced-motion` 下变为静止插画；URL 支持 `?hour=12&seed=7` 用于截图与调试。
+- **轻量控制**：鼠标移到右上角或用键盘 `Space` 暂停、`M` 静音；减少动态模式下可手动继续播放。
 
 ## 🧱 技术栈 / 架构
 
@@ -57,11 +58,14 @@ npm run preview
 
 ```bash
 npm install          # 安装 wrangler 开发依赖
+npm run check        # 检查 JavaScript 语法与核心资源
+npm test              # 运行核心逻辑测试
+npm run smoke         # 启动静态服务器并检查关键路由
 npm run dev          # 本地 wrangler dev 预览
 npm run deploy       # wrangler deploy 上线
 ```
 
-推送到 `main` 后，`.github/workflows/deploy.yml` 会自动部署，需要在仓库中配置 `CLOUDFLARE_API_TOKEN` 与 `CLOUDFLARE_ACCOUNT_ID` secrets。当前线上域名 `lyrnox.com` 由 `home` Worker 入口承载；`deploy/home-worker.js` 是不依赖 Worker Assets 的过渡入口，按固定提交 `SITE_SHA` 从 GitHub 拉取 `site/` 并在边缘缓存。
+推送到 `main` 后，`.github/workflows/deploy.yml` 会先执行检查、核心测试和静态 smoke，再使用 `wrangler.toml` 的 `home` Worker Workers Static Assets 部署。需要在仓库中配置 `CLOUDFLARE_API_TOKEN` 与 `CLOUDFLARE_ACCOUNT_ID` secrets。`deploy/home-worker.js` 仅保留为固定 SHA 的应急回滚入口，不参与默认生产发布。
 
 ## 📂 目录结构
 

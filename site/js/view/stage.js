@@ -9,6 +9,7 @@ export const S = {
   H: 0,
   dpr: 1,
   quality: 1,
+  qualityLevel: 0,
   k: 1, // 尺度单位：树高 600px 时为 1
   groundY: 0,
   tree: { x: 0, y: 0, w: 0, h: 0, baseX: 0 },
@@ -22,6 +23,8 @@ export const S = {
   seed: 1,
   layoutJitter: { x: 0, s: 1 },
 };
+
+export const QUALITY_LEVELS = [1, 0.85, 0.7, 0.55];
 
 export function initStage(canvas) {
   S.cv = canvas;

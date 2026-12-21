@@ -1,6 +1,6 @@
 // 藤 v4 · 主入口
-import { S, initStage, layout } from './view/stage.js';
-import { params, Rng, clamp, toHex } from './lib/util.js';
+import { S, QUALITY_LEVELS, initStage, layout } from './view/stage.js';
+import { params, Rng, clamp, toHex, setRuntimeSeed, random } from './lib/util.js';
 import { Clock, paletteAt } from './env/clock.js';
 import { Wind } from './env/wind.js';
 import { pointers, initInput, updateInput, onFirstGesture } from './env/input.js';
@@ -12,7 +12,7 @@ import { initPetals, updatePetals, drawAirPetals, drawGroundPetals, burstAt, res
 import { initGround, layoutGround, drawGround } from './view/ground.js';
 import { updateBirds, drawFarBirds, drawPerchedBirds, drawNearBirds, drawGroundBirds, resetBirds, spawnMejiro, spawnSwallows, spawnFlock, spawnSparrows } from './view/birds.js';
 import { initWalkers, layoutWalkers, tintWalkers, updateWalkers, drawWalkers, spawnWalker } from './view/walkers.js';
-import { unlockAudio } from './audio/engine.js';
+import { unlockAudio, setMuted, isMuted } from './audio/engine.js';
 import { startAmbience, updateAmbience, rustleTouch } from './audio/ambience.js';
 import * as V from './audio/voices.js';
 import { Director } from './director.js';
@@ -44,6 +44,7 @@ const CULTIVARS = {
 
 const seed = params.seed != null ? params.seed >>> 0 : (Math.random() * 4294967296) >>> 0;
 S.seed = seed;
+setRuntimeSeed(seed);
 const rng = new Rng(seed);
 const names = Object.keys(CULTIVARS);
 const fuji = CULTIVARS[params.fuji] ? params.fuji : names[rng.weighted(names.map((n) => CULTIVARS[n].w))];
@@ -52,6 +53,15 @@ S.layoutJitter = { x: rng.range(-0.025, 0.025), s: rng.range(0.96, 1.03) };
 S.revealDur = 2.8;
 
 const still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+if (window.innerWidth * window.innerHeight > 2560 * 1600) {
+  S.qualityLevel = 2;
+  S.quality = QUALITY_LEVELS[S.qualityLevel];
+} else if (window.innerWidth * window.innerHeight > 1920 * 1080) {
+  S.qualityLevel = 1;
+  S.quality = QUALITY_LEVELS[S.qualityLevel];
+}
+let paused = still;
+let loopStarted = false;
 const clock = new Clock();
 const wind = new Wind();
 const director = new Director();
@@ -109,10 +119,55 @@ function loadImg(src) {
 }
 
 function onBrush(x, y, energy) {
-  if (Math.random() < 0.55 + energy * 0.4) burstAt(x, y, energy);
+  if (random() < 0.55 + energy * 0.4) burstAt(x, y, energy);
   rustleTouch(0.25 + energy * 0.6);
   V.brush(clamp((x / S.W) * 2 - 1, -0.9, 0.9), energy);
 }
+
+const pauseButton = document.getElementById('pause');
+const muteButton = document.getElementById('mute');
+
+function updateControls() {
+  if (pauseButton) {
+    pauseButton.textContent = paused ? '继续' : '暂停';
+    pauseButton.setAttribute('aria-pressed', String(paused));
+  }
+  if (muteButton) {
+    const muted = isMuted();
+    muteButton.textContent = muted ? '开声' : '静音';
+    muteButton.setAttribute('aria-pressed', String(muted));
+  }
+}
+
+function setPaused(next) {
+  paused = Boolean(next);
+  updateControls();
+  if (!paused) startLoop();
+}
+
+function startLoop() {
+  if (loopStarted) return;
+  loopStarted = true;
+  requestAnimationFrame(frame);
+}
+
+pauseButton?.addEventListener('click', () => setPaused(!paused));
+muteButton?.addEventListener('click', () => {
+  unlockAudio();
+  setMuted(!isMuted());
+  updateControls();
+});
+window.addEventListener('keydown', (e) => {
+  if (e.key === ' ' || e.code === 'Space') {
+    e.preventDefault();
+    setPaused(!paused);
+  } else if (e.key.toLowerCase() === 'm') {
+    unlockAudio();
+    setMuted(!isMuted());
+    updateControls();
+  }
+});
+updateControls();
 
 async function boot() {
   const [tree, walk, look, ...sprites] = await Promise.all([
@@ -199,8 +254,12 @@ function renderStill() {
 
 // 自适应画质：主线程每帧耗时持续偏高就降分辨率
 let last = performance.now();
-let work = 8, workT = 0;
+let work = 8, workT = 0, coolT = 0;
 function frame(now) {
+  if (paused) {
+    loopStarted = false;
+    return;
+  }
   requestAnimationFrame(frame);
   let dt = (now - last) / 1000;
   last = now;
@@ -213,9 +272,18 @@ function frame(now) {
   work += (spent - work) * 0.05;
   if (ready && S.reveal >= 1) {
     workT = work > 15 ? workT + dt : 0;
-    if (workT > 3 && S.quality > 0.6) {
-      S.quality = Math.max(0.6, S.quality - 0.2);
+    coolT = work < 9 ? coolT + dt : 0;
+    if (workT > 3 && S.qualityLevel < QUALITY_LEVELS.length - 1) {
+      S.qualityLevel++;
+      S.quality = QUALITY_LEVELS[S.qualityLevel];
       workT = 0;
+      coolT = 0;
+      relayout();
+    } else if (coolT > 20 && S.qualityLevel > 0) {
+      S.qualityLevel--;
+      S.quality = QUALITY_LEVELS[S.qualityLevel];
+      workT = 0;
+      coolT = 0;
       relayout();
     }
   }
@@ -231,13 +299,13 @@ boot().catch(() => {
   /* 素材加载失败时至少保留天色 */
 });
 if (still) renderStill();
-else requestAnimationFrame(frame);
+else startLoop();
 
 // 调试 / 截图用（控制台）：__fuji.spawn.mejiro() 等
 window.__fuji = {
   S, wind, fuji, seed, V,
   spawn: { mejiro: spawnMejiro, swallow: spawnSwallows, flock: spawnFlock, sparrow: spawnSparrows, walker: spawnWalker },
   gust(s = 0.8, dir = 1) {
-    wind.gusts.push({ t0: S.t, s, dir, c: S.W * 0.6, rise: 1, dur: 4, fall: 2, seed: Math.random() * 100 });
+    wind.gusts.push({ t0: S.t, s, dir, c: S.W * 0.6, rise: 1, dur: 4, fall: 2, seed: random() * 100 });
   },
 };

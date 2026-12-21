@@ -1,10 +1,11 @@
-// 藤 · lyrnox.com 入口 Worker
+// 藤 · 旧版应急入口 Worker
 //
 // 站点文件全部放在公开仓库 lyrnoxfan/wisteria 的 site/ 目录。
 // 这个 Worker 只做三件事：
 //   1. 按固定提交（SITE_SHA）从 GitHub 拉对应文件，内容不可变，边缘永久缓存；
 //   2. 按扩展名给出正确的 Content-Type 和缓存策略；
 //   3. 统一加安全头。
+// 生产发布统一走 wrangler.toml 的 Workers Static Assets；本文件仅保留应急回滚能力。
 // 发布新版本 = push 到 GitHub + 把 SITE_SHA 换成新提交重新上传本脚本（几 KB）。
 // 回滚 = 把 SITE_SHA 改回旧提交。
 
@@ -46,8 +47,8 @@ const SECURITY = {
   "X-Frame-Options": "DENY",
   "Referrer-Policy": "strict-origin-when-cross-origin",
   "Permissions-Policy": "camera=(), microphone=(), geolocation=(), interest-cohort=()",
-  "Content-Security-Policy":
-    "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; " +
+    "Content-Security-Policy":
+    "default-src 'none'; script-src 'self'; style-src 'self'; " +
     "img-src 'self' data: blob:; manifest-src 'self'; connect-src 'self'; " +
     "base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
 };
@@ -60,33 +61,48 @@ function extOf(path) {
 }
 
 async function fetchUpstream(path) {
+  let saw404 = false;
+  let lastError = null;
   for (const make of UPSTREAMS) {
     try {
       const r = await fetch(make(path), { cf: { cacheTtl: 31536000, cacheEverything: true } });
       if (r.status === 200) return r;
-      if (r.status === 404) return null;
+      if (r.status === 404) {
+        saw404 = true;
+        continue;
+      }
+      lastError = new Error(`upstream status ${r.status}`);
     } catch (e) {
-      // 换下一个源
+      lastError = e;
     }
   }
-  throw new Error("upstream unavailable");
+  if (saw404 && !lastError) return null;
+  throw lastError || new Error("upstream unavailable");
+}
+
+function securityHeaders(extra = {}) {
+  const headers = new Headers(extra);
+  for (const k in SECURITY) headers.set(k, SECURITY[k]);
+  return headers;
 }
 
 function respond(body, path, status) {
   const ext = extOf(path);
-  const headers = new Headers({
+  const headers = securityHeaders({
     "content-type": TYPES[ext] || "application/octet-stream",
     "cache-control": BROWSER_CACHE[ext] || BROWSER_CACHE.default,
     "x-site-version": SITE_SHA.slice(0, 7),
   });
-  for (const k in SECURITY) headers.set(k, SECURITY[k]);
   return new Response(body, { status, headers });
 }
 
 export default {
   async fetch(req, env, ctx) {
     if (req.method !== "GET" && req.method !== "HEAD") {
-      return new Response("Method Not Allowed", { status: 405, headers: { allow: "GET, HEAD" } });
+      return new Response("Method Not Allowed", {
+        status: 405,
+        headers: securityHeaders({ allow: "GET, HEAD", "content-type": "text/plain; charset=utf-8" }),
+      });
     }
     const url = new URL(req.url);
     let path;
@@ -95,9 +111,10 @@ export default {
     } catch (e) {
       // 非法的百分号转义（如 /%zz、/%）会让 decodeURIComponent 抛 URIError，
       // 这里兜底返回 400，避免整条请求变成未捕获异常（500）。
-      const headers = new Headers({ "content-type": "text/plain; charset=utf-8" });
-      for (const k in SECURITY) headers.set(k, SECURITY[k]);
-      return new Response("Bad Request", { status: 400, headers });
+      return new Response("Bad Request", {
+        status: 400,
+        headers: securityHeaders({ "content-type": "text/plain; charset=utf-8" }),
+      });
     }
     if (!SAFE_PATH.test(path) || path.includes("..")) path = "/404.html";
     if (path.endsWith("/")) path += "index.html";
@@ -121,9 +138,17 @@ export default {
         up = await fetchUpstream(path);
       }
     } catch (e) {
-      return new Response("藤 · 暂时无法连接源站", { status: 502, headers: { "content-type": "text/plain; charset=utf-8" } });
+      return new Response("藤 · 暂时无法连接源站", {
+        status: 502,
+        headers: securityHeaders({ "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" }),
+      });
     }
-    if (!up) return new Response("Not Found", { status: 404 });
+    if (!up) {
+      return new Response("Not Found", {
+        status: 404,
+        headers: securityHeaders({ "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" }),
+      });
+    }
 
     const buf = await up.arrayBuffer();
     ctx.waitUntil(

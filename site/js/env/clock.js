@@ -89,12 +89,12 @@ export class Clock {
     this.t0 = performance.now();
   }
   hour() {
-    const elapsedH = ((performance.now() - this.t0) / 3600000) * this.speed;
+    const elapsedRealH = (performance.now() - this.t0) / 3600000;
     let h;
-    if (this.fixed != null) h = this.fixed + elapsedH;
+    if (this.fixed != null) h = this.fixed + elapsedRealH * this.speed;
     else {
       const d = new Date();
-      h = d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600 + elapsedH * (1 - 1 / this.speed);
+      h = d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600 + elapsedRealH * (this.speed - 1);
     }
     return ((h % 24) + 24) % 24;
   }

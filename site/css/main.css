@@ -1,0 +1,21 @@
+html, body { margin: 0; height: 100%; overflow: hidden; }
+html { background: #fbfaf7; transition: background-color 1.5s linear; }
+body {
+  position: fixed; inset: 0;
+  -webkit-user-select: none; user-select: none;
+  -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+canvas { display: block; position: fixed; inset: 0; width: 100vw; height: 100vh; touch-action: none; }
+.controls {
+  position: fixed; z-index: 2; right: max(12px, env(safe-area-inset-right));
+  top: max(12px, env(safe-area-inset-top)); display: flex; gap: 6px;
+  opacity: 0; transition: opacity .2s ease; pointer-events: none;
+}
+.controls:focus-within, .controls:hover { opacity: 1; pointer-events: auto; }
+.controls button {
+  border: 1px solid rgba(40, 35, 30, .18); border-radius: 999px;
+  padding: 6px 10px; background: rgba(255,255,255,.72); color: #332f2b;
+  font: 13px/1.2 system-ui, sans-serif; cursor: pointer; backdrop-filter: blur(8px);
+}
+.controls button:focus-visible { outline: 2px solid #6d55a8; outline-offset: 2px; }

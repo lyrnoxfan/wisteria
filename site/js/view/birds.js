@@ -10,7 +10,7 @@ import { treePoint } from './tree.js';
 import { poke } from './racemes.js';
 import { spawnPetal } from './petals.js';
 import { walkerNear } from './walkers.js';
-import { TAU, R, chance, clamp, lerp, smooth, pick } from '../lib/util.js';
+import { TAU, R, chance, clamp, lerp, smooth, pick, random } from '../lib/util.js';
 import * as V from '../audio/voices.js';
 
 const flyers = [];
@@ -189,7 +189,7 @@ function updateMejiro(m, dt, wind, pointers) {
   }
   m.tail = Math.max(0, m.tail - dt * 4);
   if (m.actT <= 0 && !m.hop) {
-    const roll = Math.random();
+    const roll = random();
     if (roll < 0.28) {
       m.act = 'peck'; m.actDur = m.actT = R(0.8, 1.2);
     } else if (roll < 0.45) {
@@ -280,7 +280,7 @@ function updateSparrow(b, dt, pointers) {
     b.head += ((b.headTarget || 0) - b.head) * Math.min(1, dt * 12);
   }
   if (b.actT <= 0 && b.act !== 'hop') {
-    const r = Math.random();
+    const r = random();
     if (r < 0.38) {
       b.act = 'peck'; b.pecks = Math.floor(R(2, 5)); b.actDur = b.actT = b.pecks * 0.22;
     } else if (r < 0.7) {

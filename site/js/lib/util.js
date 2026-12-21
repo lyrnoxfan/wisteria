@@ -59,18 +59,27 @@ export class Rng {
   }
 }
 
-// 运行时事件用的随机（不需要可复现）
-export const R = (a, b) => a + Math.random() * (b - a);
-export const chance = (p) => Math.random() < p;
-export const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+// 运行时事件随机：普通访问使用 Math.random，带 seed 时可复现。
+let runtimeRng = null;
+export const setRuntimeSeed = (seed) => { runtimeRng = new Rng((seed ^ 0xa53c9e17) >>> 0); };
+export const random = () => runtimeRng ? runtimeRng.next() : Math.random();
+export const R = (a, b) => a + random() * (b - a);
+export const chance = (p) => random() < p;
+export const pick = (arr) => arr[Math.floor(random() * arr.length)];
 
 // URL 参数：?seed= 固定布局；?hour=18.5 固定时刻；?speed=60 时间流速；?fuji=violet|white|pink
-const q = new URLSearchParams(location.search);
-const num = (k) => (q.has(k) && q.get(k) !== '' && isFinite(+q.get(k)) ? +q.get(k) : null);
+const q = new URLSearchParams(typeof location === 'undefined' ? '' : location.search);
+const num = (k) => {
+  if (!q.has(k) || q.get(k) === '') return null;
+  const value = Number(q.get(k));
+  return Number.isFinite(value) ? value : null;
+};
+const normalizedHour = (value) => value == null ? null : ((value % 24) + 24) % 24;
+const requestedSpeed = num('speed');
 export const params = {
   seed: num('seed'),
-  hour: num('hour'),
-  speed: num('speed') || 1,
+  hour: normalizedHour(num('hour')),
+  speed: requestedSpeed == null ? 1 : clamp(requestedSpeed, 0.05, 120),
   fuji: q.get('fuji'),
   mute: q.has('mute'),
 };

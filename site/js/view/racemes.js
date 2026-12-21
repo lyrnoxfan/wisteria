@@ -4,7 +4,7 @@
 import { S, parX, parY } from './stage.js';
 import { TREE } from '../data/tree.js';
 import { treePoint } from './tree.js';
-import { Rng, clamp, rgba, makeCanvas, noise1, easeOut, smoothstep, R } from '../lib/util.js';
+import { Rng, clamp, rgba, makeCanvas, noise1, easeOut, smoothstep, R, random } from '../lib/util.js';
 
 const N = 8;
 const DEPTH = [0.5, 0.65, 0.78];
@@ -224,7 +224,7 @@ export function updateRacemes(dt, wind, pointers) {
       r.cool -= dt;
       r.touch *= Math.exp(-4 * dt);
       if (r.touch > 1.2 && r.cool <= 0 && brushHandler) {
-        const i = 2 + Math.floor(Math.random() * (N - 2));
+        const i = 2 + Math.floor(random() * (N - 2));
         brushHandler(r.x[i], r.y[i], Math.min(1, r.touch / 6), r);
         r.touch *= 0.35;
         r.cool = 0.16;
@@ -251,12 +251,12 @@ export function poke(x, y, rad, ix, iy) {
 
 // 随机取一串已长出的花上的一点（掉花瓣用）
 export function randomBloomPoint(out) {
-  const l = Math.random() < 0.25 ? 0 : Math.random() < 0.5 ? 1 : 2;
+  const l = random() < 0.25 ? 0 : random() < 0.5 ? 1 : 2;
   const L = layers[l];
   if (!L.length) return null;
-  const r = L[Math.floor(Math.random() * L.length)];
+  const r = L[Math.floor(random() * L.length)];
   if (r.grow < 0.95) return null;
-  const i = 2 + Math.floor(Math.random() * (N - 1));
+  const i = 2 + Math.floor(random() * (N - 1));
   out.x = r.x[i] + R(-0.4, 0.4) * r.w;
   out.y = r.y[i];
   out.layer = l;

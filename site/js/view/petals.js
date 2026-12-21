@@ -1,7 +1,7 @@
 // 花瓣：从花串上掉下，翻转着飘落（终端速度 + 侧向摆荡 + 风），落地后静静躺一会儿再淡去。
 import { S } from './stage.js';
 import { randomBloomPoint } from './racemes.js';
-import { TAU, R, clamp, rgba, lighten, darken, makeCanvas } from '../lib/util.js';
+import { TAU, R, clamp, rgba, lighten, darken, makeCanvas, random } from '../lib/util.js';
 
 const MAX_AIR = 90;
 const MAX_GROUND = 260;
@@ -78,17 +78,17 @@ export function spawnPetal(x, y, vx = 0, vy = 0, near = 1) {
     rot: R(0, TAU),
     vr: R(-2.6, 2.6),
     flip: R(0, TAU),
-    vf: R(2.2, 5.5) * (Math.random() < 0.5 ? -1 : 1),
+    vf: R(2.2, 5.5) * (random() < 0.5 ? -1 : 1),
     sway: R(0.6, 1.4),
     ph: R(0, TAU),
-    sp: Math.floor(Math.random() * sprites.length),
+    sp: Math.floor(random() * sprites.length),
     land: S.groundY + R(-5, 18) * S.k,
     term: R(42, 66) * S.k,
   });
 }
 
 export function burstAt(x, y, energy) {
-  const n = Math.round(1 + energy * 4 + Math.random());
+  const n = Math.round(1 + energy * 4 + random());
   for (let i = 0; i < n; i++) spawnPetal(x + R(-6, 6) * S.k, y + R(-6, 6) * S.k, R(-30, 30) * S.k, R(-10, 30) * S.k);
 }
 
@@ -96,7 +96,7 @@ export function burstAt(x, y, energy) {
 export function kick(x, vx) {
   for (let i = ground.length - 1; i >= 0; i--) {
     const p = ground[i];
-    if (Math.abs(p.x - x) < 9 * S.k && Math.random() < 0.3 && air.length < MAX_AIR) {
+    if (Math.abs(p.x - x) < 9 * S.k && random() < 0.3 && air.length < MAX_AIR) {
       ground.splice(i, 1);
       air.push({ ...p, vx: vx * 0.4 + R(-18, 18) * S.k, vy: -R(30, 70) * S.k, vr: R(-6, 6), vf: R(4, 9), flip: R(0, TAU), ph: R(0, TAU), sway: 0.6, land: p.y, term: R(42, 66) * S.k });
     }
@@ -136,7 +136,7 @@ export function updatePetals(dt, wind, active) {
   for (let i = ground.length - 1; i >= 0; i--) {
     const p = ground[i];
     p.age += dt;
-    if (gust && Math.random() < dt * 2) p.x += wind.at(p.x, t) * R(4, 16) * S.k;
+    if (gust && random() < dt * 2) p.x += wind.at(p.x, t) * R(4, 16) * S.k;
     if (p.age > p.life) ground.splice(i, 1);
   }
 }
