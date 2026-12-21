@@ -58,9 +58,9 @@ export function spawnWalker() {
     dir, h,
     x: dir > 0 ? -h * 0.4 : S.W + h * 0.4,
     y: S.groundY + R(2, 9) * S.k,
-    v: 0, vMax: h * R(0.36, 0.44), // 每秒走约 0.4 个身高
-    state: 'walk', stopX, look: 0, wait: R(5, 10), step: 0, stepSide: 0,
-    stops: chance(0.85),
+    v: 0, vMax: h * R(0.27, 0.33), // 放慢，让从画面边缘到树下的过程可见
+    state: 'walk', stopX, look: 0, wait: R(7, 12), step: 0, stepSide: 0,
+    stops: chance(0.94),
   });
   return true;
 }
@@ -149,11 +149,12 @@ function drawWalkingPose(ctx, img, w, ox, bob, stride, lift, d) {
   const split = 0.58;
   const sourceHip = img.height * split;
   const hipY = w.y - hh - bob + hh * split;
-  const upperTilt = -stride * 0.012;
-  const lowerTilt = stride * 0.045;
-  const lowerX = stride * w.h * 0.014;
+  const upperTilt = -stride * 0.003;
+  const lowerTilt = 0;
+  const lowerX = 0;
   const lowerH = hh * (1 - split);
 
+  // 上下两段使用完全相同的基准点和缩放，避免髋部出现断层或重影。
   ctx.save();
   ctx.translate((w.x + ox) * d, hipY * d);
   ctx.rotate(upperTilt);
@@ -162,10 +163,9 @@ function drawWalkingPose(ctx, img, w, ox, bob, stride, lift, d) {
   ctx.restore();
 
   ctx.save();
-  ctx.translate((w.x + ox + lowerX) * d, (hipY + lift * w.h * 0.012) * d);
+  ctx.translate((w.x + ox + lowerX) * d, (hipY + lift * w.h * 0.004) * d);
   ctx.rotate(lowerTilt);
-  // 交替镜像下半身，让左右腿轮流成为前腿；上身不翻转，保持人物朝向。
-  ctx.scale(d * w.dir * (stride < 0 ? -1 : 1), d);
+  ctx.scale(d * w.dir, d);
   ctx.drawImage(img, 0, sourceHip, img.width, img.height - sourceHip, -ww / 2, 0, ww, lowerH);
   ctx.restore();
 }

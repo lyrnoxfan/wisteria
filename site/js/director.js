@@ -19,7 +19,7 @@ export class Director {
       flock: t + R(20, 40),
       crow: t + R(8, 20),
       sparrow: t + R(30, 55),
-      walker: t + R(18, 34),
+      walker: t + R(8, 12),
       firstWalker: true,
       song: Infinity,
       bell: Infinity,
@@ -69,7 +69,7 @@ export class Director {
         spawnWalker();
         n.firstWalker = false;
       }
-      n.walker = t + (night ? R(110, 240) : R(60, 140));
+      n.walker = t + (night ? R(120, 220) : R(70, 140));
     }
 
     if (!audioOn()) return;
