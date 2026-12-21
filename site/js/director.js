@@ -20,6 +20,7 @@ export class Director {
       crow: t + R(8, 20),
       sparrow: t + R(30, 55),
       walker: t + R(18, 34),
+      firstWalker: true,
       song: Infinity,
       bell: Infinity,
       owl: Infinity,
@@ -62,7 +63,12 @@ export class Director {
       n.sparrow = t + R(70, 160);
     }
     if (t > n.walker) {
-      if (!night || chance(0.45)) spawnWalker();
+      // 首个行人是场景的叙事锚点，不能在夜间被随机条件吞掉；
+      // 后续夜间访客再降低频率，保持空旷感。
+      if (n.firstWalker || !night || chance(0.45)) {
+        spawnWalker();
+        n.firstWalker = false;
+      }
       n.walker = t + (night ? R(110, 240) : R(60, 140));
     }
 
