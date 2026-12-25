@@ -65,6 +65,7 @@ export function initPetals(colors) {
 export function resetPetals() {
   air.length = 0;
   ground.length = 0;
+  spawnAcc = 0;
 }
 
 export function spawnPetal(x, y, vx = 0, vy = 0, near = 1) {
@@ -100,13 +101,25 @@ export function kick(x, vx) {
     const p = ground[i];
     if (Math.abs(p.x - x) < 9 * S.k && random() < 0.3 && air.length < MAX_AIR) {
       ground.splice(i, 1);
-      air.push({ ...p, vx: vx * 0.4 + R(-18, 18) * S.k, vy: -R(30, 70) * S.k, vr: R(-6, 6), vf: R(4, 9), flip: R(0, TAU), ph: R(0, TAU), sway: 0.6, land: p.y, term: R(42, 66) * S.k });
+      p.vx = vx * 0.4 + R(-18, 18) * S.k;
+      p.vy = -R(30, 70) * S.k;
+      p.vr = R(-6, 6);
+      p.vf = R(4, 9);
+      p.flip = R(0, TAU);
+      p.ph = R(0, TAU);
+      p.sway = 0.6;
+      p.afterWind = 0;
+      p.land = p.y;
+      p.term = R(42, 66) * S.k;
+      air.push(p);
     }
   }
 }
 
 export function updatePetals(dt, wind, active) {
   const t = S.t;
+  const windDrop = Math.max(0, wind.prevLevel - wind.level);
+  const decay = Math.exp(-0.7 * dt);
   // 自然落花：风越大掉得越多
   if (active) {
     spawnAcc += dt * (0.45 + Math.pow(wind.level, 1.4) * 9);
@@ -119,7 +132,6 @@ export function updatePetals(dt, wind, active) {
     const p = air[i];
     p.vy += (p.term - p.vy) * Math.min(1, dt * 1.6);
     const localWind = wind.delayAt(p.x, t, 0.35 + (1 - p.depth) * 0.2);
-    const windDrop = Math.max(0, wind.prevLevel - wind.level);
     p.afterWind = Math.min(1.5, p.afterWind + windDrop * dt * 2.4);
     const wx = (localWind * 170 + p.afterWind * 24) * S.k;
     p.vx += (wx - p.vx) * Math.min(1, dt * 1.1);
@@ -129,12 +141,17 @@ export function updatePetals(dt, wind, active) {
     p.y += (p.vy + Math.cos(p.ph * 2) * 7 * S.k) * dt;
     p.rot += p.vr * dt * (1 + wind.level + p.afterWind * 0.6);
     p.flip += p.vf * dt * (1 + p.afterWind * 0.45);
-    p.afterWind *= Math.exp(-0.7 * dt);
+    p.afterWind *= decay;
     if (p.y >= p.land) {
       air.splice(i, 1);
       const fx = Math.cos(p.flip);
-      ground.push({ x: p.x, y: p.land, rot: p.rot, sx: Math.sign(fx || 1) * Math.max(0.35, Math.abs(fx)), sp: p.sp, size: p.size, age: 0, life: R(60, 150) });
-      if (ground.length > MAX_GROUND) ground[0].life = Math.min(ground[0].life, ground[0].age + 2);
+      // 复用原对象，保留再次被踢起时风场计算所需的 depth。
+      p.y = p.land;
+      p.sx = Math.sign(fx || 1) * Math.max(0.35, Math.abs(fx));
+      p.age = 0;
+      p.life = R(60, 150);
+      if (ground.length >= MAX_GROUND) ground.shift();
+      ground.push(p);
       continue;
     }
     if (p.x < -60 || p.x > S.W + 60 || p.y < -80) air.splice(i, 1);

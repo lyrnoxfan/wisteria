@@ -1,6 +1,6 @@
 // 环境风声：沿用 v3.2 认可的配方（粉噪主风 + 棕噪低频 + 高频叶动 + 两层慢 LFO 呼吸），
 // 改成左右两路不相关的噪声，声场更宽；手指拨花时叶动会跟着响一下。
-import { A } from './engine.js';
+import { A, audioOn } from './engine.js';
 
 const amb = { ok: false };
 
@@ -83,7 +83,7 @@ export function rustleTouch(energy) {
 }
 
 export function updateAmbience(dt, t, wind, pal) {
-  if (!amb.ok) return;
+  if (!amb.ok || !audioOn()) return;
   const w = Math.min(1, wind.level);
   const sm = (p, target, k) => {
     p.value += (target - p.value) * Math.min(1, dt * k);

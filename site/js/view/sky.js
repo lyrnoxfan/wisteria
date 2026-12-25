@@ -39,10 +39,11 @@ function makeGrain() {
   return c;
 }
 
-export function layoutSky(seed) {
+export function layoutSky(seed, reset = true) {
   bg = makeCanvas(S.W * S.dpr, S.H * S.dpr);
   if (!grain) grain = makeGrain();
   key = '';
+  if (!reset) return;
   const r = new Rng(seed ^ 0x51a9);
   stars = [];
   const n = Math.round(clamp((S.W * S.H) / 9000, 28, 90));
@@ -101,8 +102,9 @@ function drawMoon(g, x, y, r, alpha, dark) {
 
 // 只在光色明显变化时重画背景
 export function renderSky(pal) {
+  ensureBandSprite(pal);
   const k = [pal.sky0, pal.sky1, pal.glow].map((c) => c.map((v) => v | 0).join(',')).join('|') +
-    [pal.glowA, pal.sun, pal.moon, pal.sunY, pal.dark].map((v) => v.toFixed(3)).join(',');
+    [pal.glowA, pal.sun, pal.moon, pal.sunX, pal.sunY, pal.sunWarm, pal.dark].map((v) => v.toFixed(3)).join(',');
   if (k === key) return false;
   key = k;
   const g = bg.ctx;
@@ -210,7 +212,6 @@ export function drawSky(ctx, pal, t, dt, wind = null) {
     }
   }
   // 霞带
-  ensureBandSprite(pal);
   const ba = pal.hazeA * (0.55 + pal.mist * 0.6);
   if (ba > 0.01) {
     for (const b of bands) {

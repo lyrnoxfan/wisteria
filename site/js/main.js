@@ -12,7 +12,7 @@ import { initPetals, updatePetals, drawAirPetals, drawGroundPetals, burstAt, res
 import { initGround, layoutGround, drawGround } from './view/ground.js';
 import { updateBirds, drawFarBirds, drawPerchedBirds, drawNearBirds, drawGroundBirds, resetBirds, spawnMejiro, spawnSwallows, spawnFlock, spawnSparrows } from './view/birds.js';
 import { initWalkers, layoutWalkers, tintWalkers, updateWalkers, drawWalkers, spawnWalker } from './view/walkers.js';
-import { unlockAudio, setMuted, isMuted } from './audio/engine.js';
+import { unlockAudio, setAudioActive, setMuted, isMuted } from './audio/engine.js';
 import { startAmbience, updateAmbience, rustleTouch } from './audio/ambience.js';
 import * as V from './audio/voices.js';
 import { Director } from './director.js';
@@ -47,26 +47,21 @@ S.seed = seed;
 setRuntimeSeed(seed);
 const rng = new Rng(seed);
 const names = Object.keys(CULTIVARS);
-const fuji = CULTIVARS[params.fuji] ? params.fuji : names[rng.weighted(names.map((n) => CULTIVARS[n].w))];
+const fuji = names.includes(params.fuji) ? params.fuji : names[rng.weighted(names.map((n) => CULTIVARS[n].w))];
 const cultivar = CULTIVARS[fuji];
 S.layoutJitter = { x: rng.range(-0.025, 0.025), s: rng.range(0.96, 1.03) };
 S.revealDur = 2.8;
 
-const still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-if (window.innerWidth * window.innerHeight > 2560 * 1600) {
-  S.qualityLevel = 2;
-  S.quality = QUALITY_LEVELS[S.qualityLevel];
-} else if (window.innerWidth * window.innerHeight > 1920 * 1080) {
-  S.qualityLevel = 1;
-  S.quality = QUALITY_LEVELS[S.qualityLevel];
-}
-let paused = still;
-let loopStarted = false;
+const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+let paused = motion.matches;
+let manualPause = false;
+let frameId = null;
 const clock = new Clock();
 const wind = new Wind();
 const director = new Director();
 let ready = false;
-let palTimer = 0;
+let walkersRequested = false;
+let palTimer = 0.5;
 const themeMeta = document.querySelector('meta[name="theme-color"]');
 
 const canvas = document.getElementById('fuji');
@@ -77,16 +72,20 @@ layout();
 layoutSky(seed);
 initInput(canvas);
 
-onFirstGesture(() => {
+function enableSound() {
   unlockAudio();
   startAmbience();
-});
+}
+onFirstGesture(enableSound);
 
 function onPalette() {
   const pal = S.pal;
+  renderSky(pal);
   const top = toHex(pal.sky0);
-  document.documentElement.style.background = top;
-  if (themeMeta) themeMeta.setAttribute('content', top);
+  if (themeMeta?.content !== top) {
+    document.documentElement.style.background = top;
+    if (themeMeta) themeMeta.content = top;
+  }
   if (!ready) return;
   tintTree(pal);
   tintRacemes(pal);
@@ -94,24 +93,30 @@ function onPalette() {
 }
 
 function relayout() {
-  layout();
-  layoutSky(seed);
+  const { W, H } = S;
+  if (!layout()) return;
+  const resized = W !== S.W || H !== S.H;
+  layoutSky(seed, resized);
   if (ready) {
     layoutTree();
-    layoutRacemes(seed);
+    layoutRacemes(seed, resized);
     layoutGround(seed);
-    layoutWalkers();
-    resetBirds();
-    resetPetals();
+    layoutWalkers(resized);
+    if (resized) {
+      resetBirds();
+      resetPetals();
+    }
   }
   onPalette();
-  if (still) renderStill();
+  // 写入 canvas.width 会清空画面，即使暂停中也要立即重绘。
+  render(0);
 }
 
-function loadImg(src) {
+function loadImg(src, priority = 'auto') {
   return new Promise((res, rej) => {
     const im = new Image();
     im.decoding = 'async';
+    im.fetchPriority = priority;
     im.onload = () => res(im);
     im.onerror = () => rej(new Error('load ' + src));
     im.src = src;
@@ -126,71 +131,121 @@ function onBrush(x, y, energy) {
 
 const pauseButton = document.getElementById('pause');
 const muteButton = document.getElementById('mute');
+const controls = document.querySelector('.controls');
+const retryButton = document.getElementById('retry');
+let hideControls;
+
+canvas.addEventListener('pointerup', (e) => {
+  if (e.pointerType === 'mouse') return;
+  controls.classList.add('visible');
+  clearTimeout(hideControls);
+  hideControls = setTimeout(() => controls.classList.remove('visible'), 3500);
+});
 
 function updateControls() {
-  if (pauseButton) {
-    pauseButton.textContent = paused ? '继续' : '暂停';
-    pauseButton.setAttribute('aria-pressed', String(paused));
+  pauseButton.textContent = paused ? '继续' : '暂停';
+  pauseButton.setAttribute('aria-pressed', String(paused));
+  const muted = isMuted();
+  muteButton.textContent = muted ? '开声' : '静音';
+  muteButton.setAttribute('aria-pressed', String(muted));
+}
+
+function syncPlayback() {
+  const playing = !paused && !document.hidden;
+  setAudioActive(playing);
+  if (!playing) {
+    if (frameId !== null) cancelAnimationFrame(frameId);
+    frameId = null;
+    pointers.clear();
+  } else if (frameId === null) {
+    requestWalkers();
+    last = performance.now();
+    palTimer = 0;
+    frameId = requestAnimationFrame(frame);
   }
-  if (muteButton) {
-    const muted = isMuted();
-    muteButton.textContent = muted ? '开声' : '静音';
-    muteButton.setAttribute('aria-pressed', String(muted));
-  }
 }
 
-function setPaused(next) {
-  paused = Boolean(next);
+function togglePause() {
+  paused = !paused;
+  manualPause = paused;
   updateControls();
-  if (!paused) startLoop();
+  syncPlayback();
+  if (!paused) enableSound();
 }
 
-function startLoop() {
-  if (loopStarted) return;
-  loopStarted = true;
-  requestAnimationFrame(frame);
-}
-
-pauseButton?.addEventListener('click', () => setPaused(!paused));
-muteButton?.addEventListener('click', () => {
-  unlockAudio();
-  setMuted(!isMuted());
+function toggleMute() {
+  if (!setMuted(!isMuted())) enableSound();
   updateControls();
+}
+
+pauseButton.addEventListener('click', togglePause);
+muteButton.addEventListener('click', toggleMute);
+retryButton.addEventListener('click', () => location.reload());
+document.addEventListener('visibilitychange', syncPlayback);
+motion.addEventListener('change', () => {
+  paused = manualPause || motion.matches;
+  updateControls();
+  syncPlayback();
 });
 window.addEventListener('keydown', (e) => {
+  if (e.defaultPrevented || e.isComposing || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === ' ' || e.code === 'Space') {
+    if (e.target.closest?.('button')) return;
     e.preventDefault();
-    setPaused(!paused);
+    togglePause();
   } else if (e.key.toLowerCase() === 'm') {
-    unlockAudio();
-    setMuted(!isMuted());
-    updateControls();
+    toggleMute();
   }
 });
 updateControls();
 
+async function optionalImage(src, priority) {
+  try {
+    return await loadImg(src, priority);
+  } catch (error) {
+    console.warn(error.message);
+    return null;
+  }
+}
+
+function requestWalkers() {
+  if (!ready || walkersRequested || paused || document.hidden) return;
+  walkersRequested = true;
+  loadWalkers().catch(console.warn);
+}
+
+async function loadWalkers() {
+  const [walk, look] = await Promise.all([
+    optionalImage('/img/walker-walk.webp', 'low'),
+    optionalImage('/img/walker-look.webp', 'low'),
+  ]);
+  if (!walk) return;
+  initWalkers(walk, look || walk);
+  layoutWalkers();
+  tintWalkers(S.pal);
+}
+
 async function boot() {
-  const [tree, walk, look, ...sprites] = await Promise.all([
-    loadImg(TREE.src),
-    loadImg('/img/walker-walk.webp'),
-    loadImg('/img/walker-look.webp'),
-    ...cultivar.sprites.map(loadImg),
+  const [tree, ...sprites] = await Promise.all([
+    loadImg(TREE.src, 'high'),
+    ...cultivar.sprites.map((src) => optionalImage(src)),
   ]);
   initTree(tree);
   initRacemes(sprites, cultivar, onBrush);
   initPetals(cultivar.petals);
   initGround(cultivar);
-  initWalkers(walk, look);
+  // 静态首帧直接按盛放状态布局，无需在主线程预跑 150 帧物理。
+  S.revealT0 = paused ? -Infinity : S.t + 0.15;
+  S.reveal = paused ? 1 : 0;
   layoutTree();
   layoutRacemes(seed);
   layoutGround(seed);
-  layoutWalkers();
   ready = true;
   onPalette();
-  S.revealT0 = S.t + 0.15;
   director.start(S.t);
   document.documentElement.dataset.fuji = fuji;
-  if (still) renderStill();
+  if (paused) render(0);
+  requestWalkers();
 }
 
 function step(dt) {
@@ -218,11 +273,10 @@ function step(dt) {
   updateAmbience(dt, S.t, wind, S.pal);
 }
 
-function render() {
+function render(dt = S.dt) {
   const ctx = S.ctx;
   const pal = S.pal;
-  renderSky(pal);
-  drawSky(ctx, pal, S.t, S.dt, wind);
+  drawSky(ctx, pal, S.t, dt, wind);
   if (!ready) return;
   drawFarBirds(ctx, pal);
   drawRacemes(ctx, 0, pal);
@@ -241,26 +295,11 @@ function render() {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
 }
 
-// 减少动态：只画一帧静止的画
-function renderStill() {
-  if (!ready) {
-    render();
-    return;
-  }
-  S.revealT0 = -100;
-  for (let i = 0; i < 150; i++) step(1 / 60);
-  render();
-}
-
 // 自适应画质：主线程每帧耗时持续偏高就降分辨率
 let last = performance.now();
 let work = 8, workT = 0, coolT = 0;
 function frame(now) {
-  if (paused) {
-    loopStarted = false;
-    return;
-  }
-  requestAnimationFrame(frame);
+  frameId = requestAnimationFrame(frame);
   let dt = (now - last) / 1000;
   last = now;
   if (!(dt > 0)) return;
@@ -295,11 +334,13 @@ window.addEventListener('resize', () => {
   resizeTimer = setTimeout(relayout, 160);
 });
 
-boot().catch(() => {
-  /* 素材加载失败时至少保留天色 */
+onPalette();
+render(0);
+syncPlayback();
+boot().catch((error) => {
+  console.error(error);
+  retryButton.hidden = false;
 });
-if (still) renderStill();
-else startLoop();
 
 // 调试 / 截图用（控制台）：__fuji.spawn.mejiro() 等
 window.__fuji = {

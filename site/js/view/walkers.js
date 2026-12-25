@@ -21,17 +21,19 @@ function scaled(img, h) {
   return c;
 }
 
-export function layoutWalkers() {
+export function layoutWalkers(reset = true) {
+  if (!imgWalk || !imgLook) return;
   const h = S.tree.h * 0.2 * S.dpr;
   cWalk = { base: scaled(imgWalk, h), tint: null };
   cLook = { base: scaled(imgLook, h), tint: null };
   cWalk.tint = makeCanvas(cWalk.base.width, cWalk.base.height);
   cLook.tint = makeCanvas(cLook.base.width, cLook.base.height);
   tintKey = '';
-  walkers.length = 0;
+  if (reset) walkers.length = 0;
 }
 
 export function tintWalkers(pal) {
+  if (!cWalk) return;
   const k = pal.ink.map((v) => v | 0).join(',') + (pal.inkA * 100).toFixed(0);
   if (k === tintKey) return;
   tintKey = k;
@@ -49,7 +51,7 @@ export function tintWalkers(pal) {
 }
 
 export function spawnWalker() {
-  if (walkers.length >= 1) return false;
+  if (!cWalk || walkers.length >= 1) return false;
   const dir = chance(0.5) ? 1 : -1;
   const T = S.tree;
   const h = T.h * R(0.17, 0.19);
@@ -142,7 +144,7 @@ export function drawWalkers(ctx, pal) {
 }
 
 // 将行人素材在髋部切成上下两段：上身负责重心，下半身负责交替迈步。
-// 原素材只有一个步态，因此用轻微镜像、偏转和抬脚来生成连续步伐，避免整张贴图平移。
+// 直接使用设备像素坐标，避免叠加影子或上一姿势留下的缩放和位移。
 function drawWalkingPose(ctx, img, w, ox, bob, stride, lift, d) {
   const hh = w.h;
   const ww = (hh * img.width) / img.height;
@@ -150,22 +152,12 @@ function drawWalkingPose(ctx, img, w, ox, bob, stride, lift, d) {
   const sourceHip = img.height * split;
   const hipY = w.y - hh - bob + hh * split;
   const upperTilt = -stride * 0.003;
-  const lowerTilt = 0;
-  const lowerX = 0;
   const lowerH = hh * (1 - split);
-
-  // 上下两段使用完全相同的基准点和缩放，避免髋部出现断层或重影。
-  ctx.save();
-  ctx.translate((w.x + ox) * d, hipY * d);
+  const x = (w.x + ox) * d;
+  ctx.setTransform(d, 0, 0, d, x, hipY * d);
   ctx.rotate(upperTilt);
-  ctx.scale(d * w.dir, d);
+  ctx.scale(w.dir, 1);
   ctx.drawImage(img, 0, 0, img.width, sourceHip, -ww / 2, -hh * split, ww, hh * split);
-  ctx.restore();
-
-  ctx.save();
-  ctx.translate((w.x + ox + lowerX) * d, (hipY + lift * w.h * 0.004) * d);
-  ctx.rotate(lowerTilt);
-  ctx.scale(d * w.dir, d);
-  ctx.drawImage(img, 0, sourceHip, img.width, img.height - sourceHip, -ww / 2, 0, ww, lowerH);
-  ctx.restore();
+  ctx.setTransform(d * w.dir, 0, 0, d, x, hipY * d);
+  ctx.drawImage(img, 0, sourceHip, img.width, img.height - sourceHip, -ww / 2, 0, ww, lowerH - lift * hh * 0.004);
 }

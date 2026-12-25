@@ -38,7 +38,10 @@ export class Wind {
     }
     this.base = damp(this.base, this.baseTarget, 0.25, dt);
     const span = W * 1.3;
-    this.gusts = this.gusts.filter((g) => t - g.t0 < g.dur + g.fall + span / g.c + 1);
+    for (let i = this.gusts.length - 1; i >= 0; i--) {
+      const g = this.gusts[i];
+      if (t - g.t0 >= g.dur + g.fall + span / g.c + 1) this.gusts.splice(i, 1);
+    }
     this.t = t;
     this.prevLevel = this.level;
     this.level = damp(this.level, Math.min(1.2, Math.abs(this.at(W * 0.5, t))), 7, dt);

@@ -27,12 +27,13 @@
 - **时间驱动环境**：本地时间驱动天空、月相、星星、霞带、薄雾、树影与夜间地灯。
 - **实时音频**：Web Audio 合成双声道风声、叶声、脚步、振翅、拨花沙沙，以及树莺、梅鸟、麻雀、燕子、乌鸦、猫头鹰与远寺钟；首次触摸后解锁。
 - **可访问与可调试**：`prefers-reduced-motion` 下变为静止插画；URL 支持 `?hour=12&seed=7` 用于截图与调试。
-- **轻量控制**：鼠标移到右上角或用键盘 `Space` 暂停、`M` 静音；减少动态模式下可手动继续播放。
+- **轻量控制**：鼠标移到右上角或轻触画面显示按钮，键盘 `Space` 暂停、`M` 静音；减少动态模式下可手动继续播放。暂停或切到后台时同步挂起声音，`?mute` 可静音启动。
+- **弱网回退**：优先加载树和选定花色，行人素材随后加载；个别花串或行人图片缺失时仍可欣赏场景，树图加载失败时可点击重试。
 
 ## 🧱 技术栈 / 架构
 
 - **语言**：原生 JavaScript（ES Modules），无第三方运行时依赖。
-- **渲染**：Canvas 2D，按设备像素比（DPR）自适应；画面按「舞台 → 天空 / 树 / 花串 / 花瓣 / 地面 / 鸟 / 行人」分层组织。
+- **渲染**：Canvas 2D，按设备像素比（DPR）自适应，单屏画布预算约 400 万像素；动态画质切换保留花串、花瓣、鸟与行人的状态。静态模式直接绘制盛放的紫藤。
 - **音频**：Web Audio API 实时合成，分 `engine`（引擎）、`ambience`（环境）、`voices`（各类声源）三层。
 - **工程形态**：纯静态站点（`site/`），零构建；用 `wrangler` 部署为 Cloudflare Workers 静态资源。
 - **站点能力**：`manifest.webmanifest` 支持 PWA 全屏安装，`_headers` 与 `404.html` 提供安全头与回退页。
@@ -58,9 +59,9 @@ npm run preview
 
 ```bash
 npm install          # 安装 wrangler 开发依赖
-npm run check        # 检查 JavaScript 语法与核心资源
-npm test              # 运行核心逻辑测试
-npm run smoke         # 启动静态服务器并检查关键路由
+npm run check        # 检查 JavaScript 语法、预载资源、三种花色和 PWA 图标
+npm test             # 运行核心逻辑、布局和场景物理回归测试
+npm run smoke        # 使用本机临时端口检查关键路由（需要 Python 3）
 npm run dev          # 本地 wrangler dev 预览
 npm run deploy       # wrangler deploy 上线
 ```

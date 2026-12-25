@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>藤</title>
 <meta name="description" content="一棵日本紫藤。风来花动，鸟来又去，有人在树下停一会儿；昼夜随你的本地时间流转。">
 <meta name="theme-color" content="#fbfaf7">
@@ -12,16 +12,18 @@
 <meta property="og:title" content="藤">
 <meta property="og:description" content="一棵日本紫藤。风来花动，鸟来又去。">
 <meta property="og:image" content="https://lyrnox.com/img/og.jpg">
+<meta property="og:image:alt" content="树下盛开的紫藤">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="藤">
+<link rel="canonical" href="https://lyrnox.com/">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/img/icon-180.png">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="stylesheet" href="/css/main.css">
-<link rel="preload" href="/img/tree.webp" as="image" type="image/webp">
+<link rel="preload" href="/img/tree.webp" as="image" type="image/webp" fetchpriority="high">
 <link rel="modulepreload" href="/js/main.js">
 <link rel="modulepreload" href="/js/lib/util.js">
 <link rel="modulepreload" href="/js/data/tree.js">
@@ -45,9 +47,11 @@
 <body>
   <canvas id="fuji" role="img" aria-label="一棵日本紫藤，花串随风摆动，鸟偶尔飞来，行人在树下驻足"></canvas>
   <div class="controls" role="group" aria-label="场景控制">
-    <button id="pause" type="button" aria-pressed="false">暂停</button>
-    <button id="mute" type="button" aria-pressed="false">静音</button>
+    <button id="pause" type="button" aria-label="暂停动画" aria-keyshortcuts="Space" aria-pressed="false">暂停</button>
+    <button id="mute" type="button" aria-label="静音" aria-keyshortcuts="M" aria-pressed="false">静音</button>
   </div>
+  <button id="retry" type="button" hidden>场景加载失败，点击重试</button>
+  <noscript>请启用 JavaScript 以欣赏紫藤。</noscript>
   <script type="module" src="/js/main.js"></script>
 </body>
 </html>

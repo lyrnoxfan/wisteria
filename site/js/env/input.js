@@ -13,8 +13,9 @@ export function onFirstGesture(fn) {
   else firstGesture.push(fn);
 }
 
-function gesture() {
-  if (gestured) return;
+function gesture(e) {
+  if (gestured || e.target.closest?.('button') || e.ctrlKey || e.altKey || e.metaKey) return;
+  if (e.type === 'keydown' && e.key !== 'Enter') return;
   gestured = true;
   for (const fn of firstGesture.splice(0)) {
     try {
@@ -66,7 +67,10 @@ export function initInput(target) {
   window.addEventListener('pointerup', end, opts);
   window.addEventListener('pointercancel', end, opts);
   document.addEventListener('pointerleave', (e) => pointers.delete(e.pointerId), opts);
-  window.addEventListener('blur', () => pointers.clear());
+  window.addEventListener('blur', () => {
+    pointers.clear();
+    mouse.has = false;
+  });
 
   // 手势解锁（声音、iOS 陀螺仪授权）
   for (const ev of ['pointerup', 'touchend', 'click', 'keydown']) window.addEventListener(ev, gesture, opts);

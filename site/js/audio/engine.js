@@ -2,6 +2,15 @@
 import { clamp, params } from '../lib/util.js';
 
 export const A = { ac: null, master: null, bus: null, rev: null, ready: false, noise: null, muted: params.mute };
+let active = true;
+
+// 当前台状态快速切换时，按调用顺序排队，而不是依赖尚未更新的 ac.state。
+export function setAudioActive(next) {
+  active = next;
+  if (!A.ac || A.ac.state === 'closed') return;
+  const change = active && !A.muted ? A.ac.resume() : A.ac.suspend();
+  change.catch(() => {}); // 移动端可能需要下一次手势才允许恢复
+}
 
 function makeIR(ac, secs, decay) {
   const len = Math.floor(ac.sampleRate * secs);
@@ -21,8 +30,9 @@ function makeIR(ac, secs, decay) {
 }
 
 export function unlockAudio() {
+  if (!active || A.muted) return;
   if (A.ac) {
-    if (A.ac.state === 'suspended') A.ac.resume();
+    if (A.ac.state !== 'running') setAudioActive(active);
     return;
   }
   const AC = window.AudioContext || window.webkitAudioContext;
@@ -31,7 +41,7 @@ export function unlockAudio() {
   try {
     ac = new AC({ latencyHint: 'playback' });
   } catch (e) {
-    ac = new AC();
+    try { ac = new AC(); } catch { return; }
   }
   A.ac = ac;
   // iOS：在手势里播一个静音缓冲，彻底解锁
@@ -66,20 +76,20 @@ export function unlockAudio() {
   const nd = A.noise.getChannelData(0);
   for (let i = 0; i < n; i++) nd[i] = Math.random() * 2 - 1;
 
-  if (ac.state === 'suspended') ac.resume();
+  if (ac.state === 'suspended') setAudioActive(active);
   A.ready = true;
-  document.addEventListener('visibilitychange', () => {
-    if (!A.ac) return;
-    if (document.hidden) A.ac.suspend();
-    else A.ac.resume();
-  });
 }
 
-export const audioOn = () => A.ready && A.ac && A.ac.state === 'running';
+export const audioOn = () => active && !A.muted && A.ready && A.ac.state === 'running';
 
 export function setMuted(muted) {
   A.muted = Boolean(muted);
-  if (A.master && A.ac) A.master.gain.setTargetAtTime(A.muted ? 0 : 1, A.ac.currentTime, 0.04);
+  if (A.master && A.ac) {
+    const now = A.ac.currentTime;
+    A.master.gain.cancelScheduledValues(now);
+    A.master.gain.setTargetAtTime(A.muted ? 0 : 1, now, 0.04);
+  }
+  setAudioActive(active);
   return A.muted;
 }
 

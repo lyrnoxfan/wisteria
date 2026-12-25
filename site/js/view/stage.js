@@ -26,6 +26,11 @@ export const S = {
 
 export const QUALITY_LEVELS = [1, 0.85, 0.7, 0.55];
 
+// 主画布和天空缓存各占一整屏，按实际像素而非 CSS 面积限制峰值。
+export function renderScale(w, h, pixelRatio, quality) {
+  return Math.min(pixelRatio || 1, 2, Math.sqrt(4_000_000 / (w * h)), 8192 / Math.max(w, h)) * quality;
+}
+
 export function initStage(canvas) {
   S.cv = canvas;
   S.ctx = canvas.getContext('2d', { alpha: false });
@@ -34,11 +39,13 @@ export function initStage(canvas) {
 export function layout() {
   const W = Math.max(1, window.innerWidth);
   const H = Math.max(1, window.innerHeight);
+  const dpr = renderScale(W, H, window.devicePixelRatio, S.quality);
+  if (W === S.W && H === S.H && dpr === S.dpr) return false;
   S.W = W;
   S.H = H;
-  S.dpr = Math.min(window.devicePixelRatio || 1, 2) * S.quality;
-  S.cv.width = Math.round(W * S.dpr);
-  S.cv.height = Math.round(H * S.dpr);
+  S.dpr = dpr;
+  S.cv.width = Math.max(1, Math.round(W * dpr));
+  S.cv.height = Math.max(1, Math.round(H * dpr));
   S.cv.style.width = W + 'px';
   S.cv.style.height = H + 'px';
 
@@ -55,6 +62,7 @@ export function layout() {
   S.tree.y = S.groundY + th * 0.012 - th;
   S.tree.baseX = S.tree.x + TREE.baseFx * tw;
   S.k = th / 600;
+  return true;
 }
 
 // 视差偏移，depth 0（无穷远）~ 1（最近）

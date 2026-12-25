@@ -1,5 +1,4 @@
-import { readdir } from 'node:fs/promises';
-import { access } from 'node:fs/promises';
+import { access, readFile, readdir } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 
@@ -23,7 +22,9 @@ for (const file of files.sort()) {
   }
 }
 
-const required = [
+const index = await readFile('site/index.html', 'utf8');
+const manifest = JSON.parse(await readFile('site/manifest.webmanifest', 'utf8'));
+const required = new Set([
   'site/index.html',
   'site/404.html',
   'site/manifest.webmanifest',
@@ -33,10 +34,13 @@ const required = [
   'site/img/tree.webp',
   'site/img/walker-walk.webp',
   'site/img/walker-look.webp',
-];
+  ...Array.from(index.matchAll(/(?:href|src)="(\/[^"?#]+)"/g), ([, url]) => `site${url}`),
+  ...manifest.icons.map(({ src }) => `site${src}`),
+  ...['violet', 'pink', 'white'].flatMap(color =>
+    [1, 2, 3].map(n => `site/img/raceme-${color}-${n}.webp`)),
+]);
 for (const file of required) await access(file);
-const index = await (await import('node:fs/promises')).readFile('site/index.html', 'utf8');
 if (index.includes("'unsafe-inline'")) throw new Error('index.html still contains inline CSP-sensitive code');
-const headers = await (await import('node:fs/promises')).readFile('site/_headers', 'utf8');
+const headers = await readFile('site/_headers', 'utf8');
 if (!headers.includes("script-src 'self'; style-src 'self';")) throw new Error('CSP is not self-only');
-console.log(`check ok: ${files.length} JavaScript files and ${required.length} required assets`);
+console.log(`check ok: ${files.length} JavaScript files and ${required.size} required assets`);

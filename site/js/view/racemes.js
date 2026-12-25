@@ -1,7 +1,7 @@
 // 花串：每串是一根 8 节的软链（Verlet），挂在真实枝条下沿的悬挂点上。
 // 受重力、风场（含湍流）、手指推开；顶端跟着树一起摆。
 // 三层景深：后排（雾色、偏小）画在树后，中排、前排画在树前。
-import { S, parX, parY } from './stage.js';
+import { S } from './stage.js';
 import { TREE } from '../data/tree.js';
 import { treePoint } from './tree.js';
 import { Rng, clamp, rgba, makeCanvas, noise1, easeOut, smoothstep, R, random } from '../lib/util.js';
@@ -18,9 +18,9 @@ let brushHandler = null;
 const tmp = { x: 0, y: 0 };
 
 export function initRacemes(imgs, cultivar, onBrush) {
-  images = imgs;
+  images = imgs.filter(Boolean);
   glowColor = cultivar.glow;
-  weights = cultivar.weights;
+  weights = cultivar.weights.filter((_, i) => imgs[i]);
   brushHandler = onBrush;
 }
 
@@ -37,7 +37,7 @@ function makeGlow(img) {
   return { c, padY: pad / gh, padX: pad / gw };
 }
 
-export function layoutRacemes(seed) {
+export function layoutRacemes(seed, reset = true) {
   const maxLen = S.tree.h * 0.44;
   const hc = Math.min(1000, Math.max(64, Math.round(maxLen * S.dpr)));
   sprites = images.map((img) => {
@@ -49,6 +49,11 @@ export function layoutRacemes(seed) {
     return { aspect, base, tint: makeCanvas(w, hc), haze: makeCanvas(w, hc), glow: makeGlow(img) };
   });
   tintKey = '';
+
+  // 只改分辨率时，锚点与物理坐标仍是同一套 CSS 像素。
+  if (!reset) return;
+  for (const L of layers) L.length = 0;
+  if (!sprites.length) return;
 
   const r = new Rng(seed ^ 0x9e3779b9);
   const T = S.tree;
@@ -71,7 +76,6 @@ export function layoutRacemes(seed) {
     if (ok) chosen.push(p);
   }
 
-  for (const L of layers) L.length = 0;
   for (const p of chosen) {
     const pBack = 0.46 - p.o * 0.26;
     const v = r.next();
@@ -79,7 +83,7 @@ export function layoutRacemes(seed) {
     let lenF = 0.11 + 0.19 * Math.pow(r.next(), 1.5) + (r.chance(0.14) ? r.range(0.05, 0.12) : 0);
     lenF *= [0.82, 1, 1.08][layer];
     const len = T.h * Math.min(0.44, lenF);
-    const sp = r.weighted(weights.slice(0, sprites.length));
+    const sp = r.weighted(weights);
     const rc = {
       fx: p.fx,
       fy: p.fy,
@@ -94,13 +98,12 @@ export function layoutRacemes(seed) {
       py: new Float32Array(N + 1),
       seed: r.range(0, 500),
       stiff: r.range(0.85, 1.15),
-      appear: 0,
       grow: 0,
       fade: 0,
-       touch: 0,
-       cool: 0,
-       lit: 0,
-       phase: r.range(0, Math.PI * 2),
+      touch: 0,
+      cool: 0,
+      lit: 0,
+      phase: r.range(0, Math.PI * 2),
     };
     treePoint(p.fx, p.fy, tmp, DEPTH[layer]);
     for (let i = 0; i <= N; i++) {
@@ -110,8 +113,8 @@ export function layoutRacemes(seed) {
     const bottom = tmp.y + len;
     rc.lit = 0.45 + 0.55 * smoothstep(T.y + T.h * 0.25, S.groundY, bottom);
     // 入场：树的生长前沿经过悬挂点后再垂下来
-    rc.appearV = (1 - p.fy) / 1.18;
-    rc.appearJ = r.range(0.05, 0.9);
+    rc.appear = S.revealDur * ((1 - p.fy) / 1.18) + r.range(0.05, 0.9);
+    updateGrowth(rc, S.t - S.revealT0);
     layers[layer].push(rc);
   }
   // 前排、中排按悬挂高度排序，近处更低的画在后面
@@ -141,25 +144,31 @@ export function tintRacemes(pal) {
   }
 }
 
+function updateGrowth(r, elapsed) {
+  const since = elapsed - r.appear;
+  r.grow = since <= 0 ? 0 : easeOut(clamp(since / 1.4, 0, 1));
+  r.fade = clamp(since / 0.5, 0, 1);
+}
+
 export function updateRacemes(dt, wind, pointers) {
   const t = S.t;
   const g = 1000 * S.k;
   const dmp = Math.exp(-1.5 * dt);
   const dt2 = dt * dt;
-  const revealT = S.revealT0;
+  const elapsed = t - S.revealT0;
+  const touchDecay = Math.exp(-4 * dt);
+  const turbulence = 0.035 + wind.level * 0.09;
   for (let l = 0; l < 3; l++) {
     const depth = DEPTH[l];
     for (const r of layers[l]) {
-      // 入场
-      const at = revealT + S.revealDur * r.appearV + r.appearJ;
-      const since = t - at;
-      r.grow = since <= 0 ? 0 : easeOut(clamp(since / 1.4, 0, 1));
-      r.fade = clamp(since / 0.5, 0, 1);
+      if (r.grow < 1) updateGrowth(r, elapsed);
 
       treePoint(r.fx, r.fy, tmp, depth);
       r.x[0] = tmp.x;
       r.y[0] = tmp.y;
       const L = r.len / N;
+      const sway = Math.sin(t * 0.72 + r.fx * 5.2 + r.phase) * wind.level;
+      const noiseTime = t * 0.85 + r.seed;
       for (let i = 1; i <= N; i++) {
         const x = r.x[i], y = r.y[i];
         const vx = (x - r.px[i]) * dmp, vy = (y - r.py[i]) * dmp;
@@ -167,9 +176,9 @@ export function updateRacemes(dt, wind, pointers) {
         r.py[i] = y;
         const f = i / N;
         const delay = 0.08 + f * 0.42;
-        const canopy = Math.sin(t * 0.72 + r.fx * 5.2 + r.phase) * wind.level * (0.04 + 0.12 * f);
+        const canopy = sway * (0.04 + 0.12 * f);
         const w = wind.delayAt(x, t, delay) * (0.42 + 0.68 * f) + canopy;
-        const turb = noise1(t * 0.85 + r.seed + i * 0.11) * (0.035 + wind.level * 0.09);
+        const turb = noise1(noiseTime + i * 0.11) * turbulence;
         const lag = 0.72 + f * 0.28;
         r.x[i] = x + vx * lag + (w + turb) * g * (0.34 + f * 0.18) * dt2;
         r.y[i] = y + vy + g * dt2;
@@ -194,6 +203,7 @@ export function updateRacemes(dt, wind, pointers) {
         }
       }
       // 约束：节长 + 抗弯
+      const minD = 2 * L * (0.955 - 0.03 * r.stiff);
       for (let it = 0; it < 4; it++) {
         for (let i = 1; i <= N; i++) {
           const dx = r.x[i] - r.x[i - 1], dy = r.y[i] - r.y[i - 1];
@@ -209,11 +219,11 @@ export function updateRacemes(dt, wind, pointers) {
             r.y[i] -= dy * diff * 0.5;
           }
         }
-        const minD = 2 * L * (0.955 - 0.03 * r.stiff);
         for (let i = 1; i < N; i++) {
           const dx = r.x[i + 1] - r.x[i - 1], dy = r.y[i + 1] - r.y[i - 1];
-          const d = Math.sqrt(dx * dx + dy * dy) || 0.0001;
-          if (d < minD) {
+          const distance2 = dx * dx + dy * dy;
+          if (distance2 < minD * minD) {
+            const d = Math.sqrt(distance2) || 0.0001;
             const c = ((minD - d) / d) * 0.25;
             if (i > 1) {
               r.x[i - 1] -= dx * c;
@@ -226,7 +236,7 @@ export function updateRacemes(dt, wind, pointers) {
       }
       // 拨动反馈：飘瓣 + 沙沙声
       r.cool -= dt;
-      r.touch *= Math.exp(-4 * dt);
+      r.touch *= touchDecay;
       if (r.touch > 1.2 && r.cool <= 0 && brushHandler) {
         const i = 2 + Math.floor(random() * (N - 2));
         brushHandler(r.x[i], r.y[i], Math.min(1, r.touch / 6), r);
